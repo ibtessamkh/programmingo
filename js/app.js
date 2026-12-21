@@ -1,18 +1,19 @@
 import { TRACKS } from './data.js';
+import { initAuth, signIn, signOutUser, isConfigured } from './auth.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const root = $('#root');
 const PASS = 4, HEARTS = 2;
-let state = null, quiz = null;
+let user = null, state = null, quiz = null;
 
 /* ---------- storage ---------- */
-const KEY = 'programmingo:progress';
+const key = () => `programmingo:${user.uid}`;
 function load() {
   const empty = { done: {}, xp: 0, days: [] };
-  try { return { ...empty, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return empty; }
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(key())) }; } catch { return empty; }
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
+const save = () => { try { localStorage.setItem(key(), JSON.stringify(state)); } catch { /* private mode */ } };
 const theme = t => {
   if (t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('programmingo:theme', t); } catch {} }
   return document.documentElement.dataset.theme || 'light';
@@ -43,6 +44,25 @@ const art = () => `<svg class="art" viewBox="0 0 800 300" preserveAspectRatio="x
 const hero = (title, text, hue = 'a', extra = '') =>
   `<section class="hero hue-${hue}">${art()}<div><h1>${title}</h1><p>${text}</p>${extra}</div></section>`;
 
+/* ---------- sign-in gate ---------- */
+const gIcon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 11v3.6h5.1c-.5 2.2-2.4 3.5-5.1 3.5a6.1 6.1 0 010-12.200c1.500 0 2.900.6 4 1.5l2.700-2.700A10 10 0 1012 22c5.800 0 9.600-4 9.600-9.700 0-.400 0-.900-.1-1.300z"/></svg>';
+const ghIcon = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 00-2.5 15.6c.4.1.55-.17.55-.38v-1.5c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.5 7.500 0 014 0c1.530-1.03 2.2-.82 2.2-.82.44 1.100.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 008 0z"/></svg>';
+
+function gate() {
+  root.innerHTML = `<main class="gate">
+    <section class="hero hue-a">${art()}<header>${logo}</header>
+      <div><h1>Learn to code,<br>one leaf at a time.</h1><p>Python, JavaScript, HTML &amp; CSS and Java — from zero, level by level.</p></div></section>
+    <section class="panel">
+      <h2>Create your free account</h2>
+      <p>Sign up or log in to start learning. Your levels unlock as you pass each challenge.</p>
+      <button class="btn dark" data-signin="google">${gIcon} Continue with Google</button>
+      <button class="btn" data-signin="github">${ghIcon} Continue with GitHub</button>
+      <p class="error" role="alert">${isConfigured() ? '' : 'Sign-in is not set up yet. The site owner needs to add the Firebase keys (see README).'}</p>
+      <ul class="facts"><li><b>${TRACKS.length}</b>languages</li><li><b>${total}</b>levels</li><li><b>${total * 5}</b>challenges</li></ul>
+      <p class="credit">Created by <b>Khobizi Ibtessam</b></p>
+    </section></main>`;
+}
+
 /* ---------- shell ---------- */
 function shell(view, active) {
   if (!$('.shell')) {
@@ -54,6 +74,7 @@ function shell(view, active) {
         <div id="results"></div>
         <nav aria-label="Main"></nav>
         <div class="seg"><button data-theme-set="light">☀ Light</button><button data-theme-set="dark">☾ Dark</button></div>
+        <button class="link" data-signout>Sign out</button>
         <p class="credit">Created by <b>Khobizi Ibtessam</b></p>
       </aside>
       <main class="view" tabindex="-1"></main></div>`;
@@ -62,7 +83,7 @@ function shell(view, active) {
     `<a class="nav ${active === id ? 'on' : ''}" href="${href}"><i class="thumb hue-${hue}"></i>${label}<small>${count}</small></a>`;
   $('.side nav').innerHTML = item('#/home', 'home', 'Home', 'a')
     + TRACKS.map(t => item(`#/track/${t.id}`, t.id, t.name, t.hue, `${doneCount(t)}/${t.levels.length}`)).join('')
-    + item('#/awards', 'awards', 'Achievements', 'b') + item('#/profile', 'profile', 'My progress', 'c');
+    + item('#/awards', 'awards', 'Achievements', 'b') + item('#/profile', 'profile', 'Profile', 'c');
   document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme()));
   $('.view').innerHTML = view;
   $('.shell').classList.remove('open');
@@ -76,7 +97,7 @@ const stats = () => `<div class="grid three">
   <div class="card stat"><small>Levels passed</small><b>${completed()}/${total}</b></div></div>`;
 
 const pages = {
-  home: () => shell(hero('Learn to code', 'Pick a language and pass challenges to unlock the next level.') + stats() +
+  home: () => shell(hero(`Hello, ${esc((user.displayName || 'coder').split(' ')[0])}`, 'Pick a language and pass challenges to unlock the next level.') + stats() +
     `<h2>Languages</h2><div class="grid two">${TRACKS.map(t => `<a class="card track hue-${t.hue}" href="#/track/${t.id}">
       <h3>${t.name}</h3><p>${t.tag}</p><progress max="${t.levels.length}" value="${doneCount(t)}" aria-label="${t.name} progress"></progress>
       <small>${doneCount(t)} of ${t.levels.length} levels</small></a>`).join('')}</div>`, 'home'),
@@ -105,7 +126,10 @@ const pages = {
       `<div class="grid two">${list.map(([n, d, ok]) => `<div class="card award ${ok ? 'got' : ''}"><span>${ok ? '🍁' : '🔒'}</span><h3>${n}</h3><p>${d}</p></div>`).join('')}</div>`, 'awards');
   },
 
-  profile: () => shell(hero('My progress', 'Saved in this browser.', 'c') + stats(), 'profile'),
+  profile: () => shell(hero('Profile', 'Your account and progress.', 'c') +
+    `<div class="card who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}
+    <div><h3>${esc(user.displayName || 'Coder')}</h3><p>${esc(user.email || '')}</p></div></div>${stats()}
+    <p><button class="btn" data-signout>Sign out</button></p>`, 'profile'),
 };
 
 /* ---------- quiz ---------- */
@@ -177,6 +201,7 @@ function finish() {
 
 /* ---------- router ---------- */
 function route() {
+  if (!user) return gate();
   const [page = 'home', id, n] = location.hash.replace(/^#\/?/, '').split('/');
   const t = TRACKS.find(x => x.id === id), i = Number(n);
   quiz = null;
@@ -194,7 +219,18 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('button');
   if (!el) return;
   const d = el.dataset;
-  if (d.themeSet) { theme(d.themeSet); document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b === el)); }
+  if (d.signin) {
+    el.disabled = true;
+    try { await signIn(d.signin); }
+    catch (err) {
+      const msg = err.code === 'auth/account-exists-with-different-credential' ? 'This email already uses the other sign-in button. Please use that one.'
+        : err.code === 'auth/popup-closed-by-user' ? 'Sign-in window closed. Try again.'
+        : err.code === 'auth/popup-blocked' ? 'Your browser blocked the popup. Allow popups and try again.' : err.message;
+      const box = $('.error'); if (box) box.textContent = msg;
+    }
+    el.disabled = false;
+  } else if (d.signout !== undefined) { await signOutUser(); }
+  else if (d.themeSet) { theme(d.themeSet); document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b === el)); }
   else if (d.menu !== undefined) { el.setAttribute('aria-expanded', $('.shell').classList.toggle('open')); }
   else if (quiz && d.pick !== undefined) { quiz.pick = +d.pick; drawQuestion(); }
   else if (quiz && d.line !== undefined) { quiz.order.push(+d.line); drawQuestion(); }
@@ -211,6 +247,5 @@ document.addEventListener('input', e => {
 });
 window.addEventListener('hashchange', route);
 
-state = load();
-root.innerHTML = '';
-route();
+initAuth(u => { user = u; state = u ? load() : null; root.innerHTML = ''; route(); })
+  .catch(() => { user = null; gate(); $('.error').textContent = 'Could not reach the sign-in service. Check your connection and reload.'; });
