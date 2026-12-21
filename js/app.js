@@ -59,6 +59,7 @@ function gate() {
       <button class="btn" data-signin="github">${ghIcon} Continue with GitHub</button>
       <p class="error" role="alert">${isConfigured() ? '' : 'Sign-in is not set up yet. The site owner needs to add the Firebase keys (see README).'}</p>
       <ul class="facts"><li><b>${TRACKS.length}</b>languages</li><li><b>${total}</b>levels</li><li><b>${total * 5}</b>challenges</li></ul>
+      <p class="credit">Created by <b>Khobizi Ibtessam</b></p>
     </section></main>`;
 }
 
@@ -74,6 +75,7 @@ function shell(view, active) {
         <nav aria-label="Main"></nav>
         <div class="seg"><button data-theme-set="light">☀ Light</button><button data-theme-set="dark">☾ Dark</button></div>
         <button class="link" data-signout>Sign out</button>
+        <p class="credit">Created by <b>Khobizi Ibtessam</b></p>
       </aside>
       <main class="view" tabindex="-1"></main></div>`;
   }

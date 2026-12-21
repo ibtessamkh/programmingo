@@ -2,6 +2,8 @@
 
 Learn programming from zero: Python, JavaScript, HTML & CSS and Java. Short lessons, challenges, and levels that unlock only when you pass.
 
+Created and owned by **Khobizi Ibtessam**.
+
 Plain HTML, CSS and JavaScript — no build step.
 
 ## 1. Run locally
