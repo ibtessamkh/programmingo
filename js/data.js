@@ -77,7 +77,7 @@ export const TRACKS = [
       ty('Type the closing tag for <p>', '</p>', 'Closing tags start with </.'),
       mc('Where does visible content go?', ['<body>', '<head>', '<title>', '<meta>'], 'body holds what you see.'),
       od('Order a tiny page.', ['<html>', '<body>', '<h1>Hi</h1>', '</body>', '</html>'], 'Tags close in reverse order.')]),
-    level('Links and images', ['Attributes give extra information to a tag.'], '<a href="https://example.com">Visit</a>\n<img src="leaf.png" alt="A leaf">', [
+    level('Links and images', ['Attributes give extra information to a tag.'], '<a href="https://example.com">Visit</a>\n<img src="logo.png" alt="Our logo">', [
       mc('Which creates a link?', ['<a>', '<link>', '<url>', '<go>'], 'a is the anchor tag.'),
       ty('Which attribute holds a link address?', 'href', 'href = hypertext reference.'),
       mc('Which attribute describes an image for screen readers?', ['alt', 'title', 'name', 'src'], 'alt text keeps pages accessible.'),

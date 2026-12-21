@@ -1,16 +1,26 @@
 import { TRACKS } from './data.js';
+import { HARD, NEW_LEVELS } from './more.js';
+import { PROJECTS } from './projects.js';
+import { checkProject, run } from './runner.js';
 import { initAuth, signIn, signOutUser, isConfigured } from './auth.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const root = $('#root');
-const PASS = 4, HEARTS = 2;
+const HEARTS = 3;
+for (const t of TRACKS) {
+  t.levels.forEach((l, i) => l.questions.push(...HARD[t.id][i]));
+  t.levels.push(...NEW_LEVELS[t.id]);
+  t.levels.forEach((l, i) => l.project = PROJECTS[t.id][i]);
+}
+const need = l => l.questions.length - 2;
+const questions = TRACKS.reduce((n, t) => n + t.levels.reduce((m, l) => m + l.questions.length, 0), 0);
 let user = null, state = null, quiz = null;
 
 /* ---------- storage ---------- */
 const key = () => `programmingo:${user.uid}`;
 function load() {
-  const empty = { done: {}, xp: 0, days: [] };
+  const empty = { done: {}, quiz: {}, code: {}, xp: 0, days: [] };
   try { return { ...empty, ...JSON.parse(localStorage.getItem(key())) }; } catch { return empty; }
 }
 const save = () => { try { localStorage.setItem(key(), JSON.stringify(state)); } catch { /* private mode */ } };
@@ -23,6 +33,7 @@ try { theme(localStorage.getItem('programmingo:theme') || 'light'); } catch { th
 /* ---------- progress ---------- */
 const doneCount = t => state.done[t.id] || 0;
 const unlocked = (t, i) => i <= doneCount(t);
+const quizDone = (t, i) => i < doneCount(t) || Boolean(state.quiz[`${t.id}/${i}`]);
 const total = TRACKS.reduce((n, t) => n + t.levels.length, 0);
 const completed = () => TRACKS.reduce((n, t) => n + doneCount(t), 0);
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -35,14 +46,12 @@ function streak() {
 }
 
 /* ---------- art ---------- */
-const LEAF = 'M32 2l6 12 8-4-3 17 10-9 2 7 9-2-4 13 4 3-16 12 2 7-15-2 1 10h-6l1-10-15 2 2-7L2 39l4-3-4-13 9 2 2-7 10 9-3-17 8 4z';
-const logo = `<span class="logo"><img src="favicon.svg" alt="" width="34" height="34"><b>Programmingo</b></span>`;
-const leaf = (x, y, s, r, cls) => `<path class="${cls}" transform="translate(${x} ${y}) rotate(${r} ${32 * s} ${32 * s}) scale(${s})" d="${LEAF}"/>`;
-const art = () => `<svg class="art" viewBox="0 0 800 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-  ${leaf(470, -10, 4.6, 16, 'soft')}${leaf(330, 120, 2.6, -28, 'soft2')}${leaf(660, 140, 2.2, 40, 'soft')}${leaf(560, 60, 1.3, -12, 'crisp')}
-  <g class="dots">${Array.from({ length: 70 }, (_, i) => `<circle cx="${430 + (i % 10) * 18}" cy="${50 + Math.floor(i / 10) * 18}" r="${1 + (i % 4) / 2}"/>`).join('')}</g></svg>`;
+const logo = `<span class="logo"><img src="favicon.svg" alt="" width="34" height="34"><b>programmingo<i>.</i></b></span>`;
+const PIXELS = 'M20 40h20v20H20zM0 60h20v20H0zM20 80h20v20H20zM120 40h20v20h-20zM140 60h20v20h-20zM120 80h20v20h-20zM90 20h10v30H90zM80 50h10v40H80zM70 90h10v30H70z';
+const art = () => `<svg class="art" viewBox="0 0 160 140" preserveAspectRatio="xMaxYMid meet" aria-hidden="true" shape-rendering="crispEdges"><path d="${PIXELS}"/><path class="plus" d="M145 10h5v5h5v5h-5v5h-5v-5h-5v-5h5z"/></svg>`;
 const hero = (title, text, hue = 'a', extra = '') =>
   `<section class="hero hue-${hue}">${art()}<div><h1>${title}</h1><p>${text}</p>${extra}</div></section>`;
+const band = () => `<div class="band" aria-hidden="true"><div>${'&lt;/&gt; python + javascript { } html # java ; '.repeat(6)}</div></div>`;
 
 /* ---------- sign-in gate ---------- */
 const gIcon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 11v3.6h5.1c-.5 2.2-2.4 3.5-5.1 3.5a6.1 6.1 0 010-12.200c1.500 0 2.900.6 4 1.5l2.700-2.700A10 10 0 1012 22c5.800 0 9.600-4 9.600-9.700 0-.400 0-.900-.1-1.300z"/></svg>';
@@ -51,14 +60,14 @@ const ghIcon = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="tru
 function gate() {
   root.innerHTML = `<main class="gate">
     <section class="hero hue-a">${art()}<header>${logo}</header>
-      <div><h1>Learn to code,<br>one leaf at a time.</h1><p>Python, JavaScript, HTML &amp; CSS and Java — from zero, level by level.</p></div></section>
+      <div><h1>Hello,<br>world.</h1><p>Python, JavaScript, HTML &amp; CSS and Java — from zero, level by level.</p></div>${band()}</section>
     <section class="panel">
       <h2>Create your free account</h2>
       <p>Sign up or log in to start learning. Your levels unlock as you pass each challenge.</p>
       <button class="btn dark" data-signin="google">${gIcon} Continue with Google</button>
       <button class="btn" data-signin="github">${ghIcon} Continue with GitHub</button>
       <p class="error" role="alert">${isConfigured() ? '' : 'Sign-in is not set up yet. The site owner needs to add the Firebase keys (see README).'}</p>
-      <ul class="facts"><li><b>${TRACKS.length}</b>languages</li><li><b>${total}</b>levels</li><li><b>${total * 5}</b>challenges</li></ul>
+      <ul class="facts"><li><b>${TRACKS.length}</b>languages</li><li><b>${total}</b>levels</li><li><b>${questions}</b>challenges</li><li><b>${total}</b>projects</li></ul>
       <p class="credit">Created by <b>Khobizi Ibtessam</b></p>
     </section></main>`;
 }
@@ -102,10 +111,10 @@ const pages = {
       <h3>${t.name}</h3><p>${t.tag}</p><progress max="${t.levels.length}" value="${doneCount(t)}" aria-label="${t.name} progress"></progress>
       <small>${doneCount(t)} of ${t.levels.length} levels</small></a>`).join('')}</div>`, 'home'),
 
-  track: t => shell(hero(t.name, `${t.tag}. Pass at least ${PASS} of 5 challenges to open the next level.`, t.hue) +
+  track: t => shell(hero(t.name, `${t.tag}. Pass the challenges, then build the mini project to open the next level.`, t.hue) +
     `<ol class="path">${t.levels.map((l, i) => {
       const open = unlocked(t, i), done = i < doneCount(t);
-      const inner = `<span class="node">${done ? '✓' : open ? i + 1 : '🔒'}</span><span><b>Level ${i + 1}: ${l.title}</b><small>${done ? 'Passed — practise again' : open ? 'Ready to start' : 'Locked — pass the level before'}</small></span>`;
+      const inner = `<span class="node">${done ? '✓' : open ? i + 1 : '🔒'}</span><span><b>Level ${i + 1}: ${l.title}</b><small>${done ? 'Passed — practise again' : open ? (quizDone(t, i) ? 'Challenges passed — build the project' : 'Ready to start') : 'Locked — pass the level before'}</small></span>`;
       return `<li class="${done ? 'done' : open ? 'current' : 'locked'}">${open ? `<a href="#/level/${t.id}/${i}">${inner}</a>` : `<div aria-disabled="true">${inner}</div>`}</li>`;
     }).join('')}</ol>`, t.id),
 
@@ -113,17 +122,18 @@ const pages = {
     const l = t.levels[i];
     shell(hero(l.title, `${t.name} · Level ${i + 1}`, t.hue) +
       `<div class="card lesson">${l.text.map(p => `<p>${esc(p)}</p>`).join('')}<pre><code>${esc(l.code)}</code></pre>
-      <p><small>5 challenges · ${HEARTS} hearts · pass with ${PASS} correct</small></p>
-      <a class="btn red" href="#/quiz/${t.id}/${i}">Start challenge</a></div>`, t.id);
+      <p><small>Step 1: ${l.questions.length} challenges (3 hard) · ${HEARTS} hearts · pass with ${need(l)} correct<br>Step 2: mini project — ${esc(l.project.title)}</small></p>
+      <p class="row"><a class="btn red" href="#/quiz/${t.id}/${i}">Start challenges</a>
+      ${quizDone(t, i) ? `<a class="btn" href="#/project/${t.id}/${i}">Open mini project</a>` : '<span class="btn off">🔒 Mini project</span>'}</p></div>`, t.id);
   },
 
   awards: () => {
-    const list = [['First leaf', 'Pass your first level', completed() >= 1], ['On a roll', 'Reach a 3-day streak', streak() >= 3],
-      ['Branching out', 'Pass a level in two languages', TRACKS.filter(t => doneCount(t)).length >= 2],
-      ['Tall maple', 'Finish a whole language', TRACKS.some(t => doneCount(t) === t.levels.length)],
-      ['Whole forest', 'Pass every level', completed() === total]];
-    shell(hero('Achievements', 'Every level you pass grows your forest.', 'b') +
-      `<div class="grid two">${list.map(([n, d, ok]) => `<div class="card award ${ok ? 'got' : ''}"><span>${ok ? '🍁' : '🔒'}</span><h3>${n}</h3><p>${d}</p></div>`).join('')}</div>`, 'awards');
+    const list = [['Hello, world', 'Pass your first level', completed() >= 1], ['On a roll', 'Reach a 3-day streak', streak() >= 3],
+      ['Polyglot', 'Pass a level in two languages', TRACKS.filter(t => doneCount(t)).length >= 2],
+      ['Shipped it', 'Finish a whole language', TRACKS.some(t => doneCount(t) === t.levels.length)],
+      ['Full stack', 'Pass every level', completed() === total]];
+    shell(hero('Achievements', 'Every level you pass ships something new.', 'b') +
+      `<div class="grid two">${list.map(([n, d, ok]) => `<div class="card award ${ok ? 'got' : ''}"><span>${ok ? '★' : '🔒'}</span><h3>${n}</h3><p>${d}</p></div>`).join('')}</div>`, 'awards');
   },
 
   profile: () => shell(hero('Profile', 'Your account and progress.', 'c') +
@@ -136,7 +146,7 @@ const pages = {
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 function startQuiz(t, i) {
-  quiz = { t, i, n: 0, right: 0, hearts: HEARTS, list: shuffle(t.levels[i].questions) };
+  quiz = { t, i, n: 0, right: 0, hearts: HEARTS, list: [false, true].flatMap(h => shuffle(t.levels[i].questions.filter(q => Boolean(q.hard) === h))) };
   question();
 }
 function question() {
@@ -159,8 +169,8 @@ function drawQuestion() {
         <div class="lines chosen">${quiz.order.map(id => `<button data-unline="${id}">${esc(q.lines[id])}</button>`).join('')}</div>
         <div class="lines">${quiz.pool.filter(x => !quiz.order.includes(x.id)).map(x => `<button data-line="${x.id}">${esc(x.text)}</button>`).join('')}</div>`;
   shell(`<div class="quiz"><div class="quizbar"><a href="#/level/${quiz.t.id}/${quiz.i}" aria-label="Quit challenge">✕</a>
-    <progress max="5" value="${quiz.n}" aria-label="Question progress"></progress><span aria-label="${quiz.hearts} hearts left">${'♥'.repeat(quiz.hearts) || '♡'}</span></div>
-    <div class="card"><h2>${esc(q.q)}</h2>${q.code ? `<pre><code>${esc(q.code)}</code></pre>` : ''}${body}
+    <progress max="${quiz.list.length}" value="${quiz.n}" aria-label="Question progress"></progress><span aria-label="${quiz.hearts} hearts left">${'♥'.repeat(quiz.hearts) || '♡'}</span></div>
+    <div class="card">${q.hard ? '<span class="badge">Hard</span>' : ''}<h2>${esc(q.q)}</h2>${q.code ? `<pre><code>${esc(q.code)}</code></pre>` : ''}${body}
     <div id="feedback" role="status"></div><button class="btn red" data-check>Check</button></div></div>`, quiz.t.id);
   $('#answer')?.focus();
 }
@@ -185,18 +195,53 @@ function next() {
   finish();
 }
 function finish() {
-  const { t, i, right } = quiz, passed = quiz.hearts > 0 && right >= PASS;
+  const { t, i, right, list } = quiz, l = t.levels[i], passed = quiz.hearts > 0 && right >= need(l);
   if (passed) {
-    const first = i === doneCount(t);
-    if (first) { state.done[t.id] = i + 1; state.xp += right * 10 + 20; }
-    if (!state.days.includes(dayKey())) state.days.push(dayKey());
-    save();
+    if (!quizDone(t, i)) { state.quiz[`${t.id}/${i}`] = true; state.xp += right * 10; }
+    markDay();
   }
-  const more = i + 1 < t.levels.length;
-  shell(hero(passed ? (more ? 'Level passed!' : `${t.name} complete!`) : 'Almost there',
-    passed ? `${right}/5 correct.${more ? ' The next level is unlocked.' : ''}` : `${right} correct. You need ${PASS} of 5 — review the lesson and try again.`, t.hue,
-    `<p class="row"><a class="btn red" href="${passed && more ? `#/level/${t.id}/${i + 1}` : passed ? '#/home' : `#/level/${t.id}/${i}`}">${passed ? (more ? 'Next level' : 'Home') : 'Review lesson'}</a></p>`), t.id);
+  shell(hero(passed ? 'Challenges passed!' : 'Almost there',
+    passed ? `${right}/${list.length} correct. Now build the mini project to finish the level.` : `${right} correct. You need ${need(l)} of ${list.length} — review the lesson and try again.`, t.hue,
+    `<p class="row"><a class="btn red" href="#/${passed ? 'project' : 'level'}/${t.id}/${i}">${passed ? 'Build mini project' : 'Review lesson'}</a></p>`), t.id);
   quiz = null;
+}
+function markDay() {
+  if (!state.days.includes(dayKey())) state.days.push(dayKey());
+  save();
+}
+
+/* ---------- mini project ---------- */
+let proj = null;
+function projectPage(t, i) {
+  const p = t.levels[i].project;
+  proj = { t, i, p };
+  const code = state.code[`${t.id}/${i}`] ?? p.starter;
+  shell(`<div class="card project"><span class="badge">Mini project</span><h2>${esc(p.title)}</h2><p>${esc(p.brief)}</p>
+    ${t.id === 'java' ? '<p><small>Java cannot run in the browser yet: this check reads the structure of your code. Run it on your computer to be sure it works.</small></p>' : ''}
+    <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your code">${esc(code)}</textarea>
+    <p class="row">${t.id === 'java' ? '' : '<button class="btn" data-run>▶ Run</button>'}<button class="btn red" data-submit>Submit</button><a class="btn" href="#/level/${t.id}/${i}">Back to lesson</a></p>
+    <div id="result" role="status"></div></div>`, t.id);
+}
+const preview = code => { const f = document.createElement('iframe'); f.sandbox = ''; f.title = 'Preview'; f.srcdoc = code; return f; };
+async function runProject(submit) {
+  const current = proj, { t, i, p } = current, code = $('#code').value, box = $('#result');
+  const buttons = [...document.querySelectorAll('[data-run], [data-submit]')];
+  buttons.forEach(b => b.disabled = true);
+  box.textContent = t.id === 'python' ? 'Running… the first Python run takes a moment to load.' : 'Running…';
+  let r;
+  if (!submit) r = t.id === 'web' ? {} : await run(t.id, code, []);
+  else r = await checkProject(t.id, p, code);
+  if (proj !== current || !box.isConnected) return;
+  buttons.forEach(b => b.disabled = false);
+  const passed = submit && r.results.every(x => x.ok);
+  if (passed && i === doneCount(t)) { state.done[t.id] = i + 1; state.xp += 50; markDay(); }
+  const more = i + 1 < t.levels.length;
+  box.innerHTML = (r.error ? `<div class="feedback no">${esc(r.error)}</div>` : '')
+    + (t.id === 'web' || t.id === 'java' ? '' : `<pre>${esc(r.out || '(no output)')}</pre>`)
+    + (submit ? `<ul class="checks">${r.results.map(x => `<li class="${x.ok ? 'ok' : 'no'}">${x.ok ? '✓' : '✕'} ${esc(x.label)}</li>`).join('')}</ul>` : '')
+    + (passed ? `<div class="feedback ok"><b>Level complete!</b> ${more ? `<a class="btn red" href="#/level/${t.id}/${i + 1}">Next level</a>` : `You finished ${t.name}.`}</div>` : '');
+  if (t.id === 'web') box.prepend(preview(code));
+  if (passed) $('.side nav a.on small').textContent = `${doneCount(t)}/${t.levels.length}`;
 }
 
 /* ---------- router ---------- */
@@ -204,12 +249,13 @@ function route() {
   if (!user) return gate();
   const [page = 'home', id, n] = location.hash.replace(/^#\/?/, '').split('/');
   const t = TRACKS.find(x => x.id === id), i = Number(n);
-  quiz = null;
-  if (['track', 'level', 'quiz'].includes(page)) {
+  quiz = null; proj = null;
+  if (['track', 'level', 'quiz', 'project'].includes(page)) {
     if (!t) return pages.home();
     if (page === 'track') pages.track(t);
     else if (!Number.isInteger(i) || !t.levels[i] || !unlocked(t, i)) return location.replace(`#/track/${t.id}`);
-    else page === 'level' ? pages.level(t, i) : startQuiz(t, i);
+    else if (page === 'project' && !quizDone(t, i)) return location.replace(`#/level/${t.id}/${i}`);
+    else ({ level: pages.level, quiz: startQuiz, project: projectPage })[page](t, i);
   } else (pages[page] || pages.home)();
   window.scrollTo(0, 0);
 }
@@ -236,14 +282,22 @@ document.addEventListener('click', async e => {
   else if (quiz && d.line !== undefined) { quiz.order.push(+d.line); drawQuestion(); }
   else if (quiz && d.unline !== undefined) { quiz.order = quiz.order.filter(x => x !== +d.unline); drawQuestion(); }
   else if (quiz && d.check !== undefined) check();
+  else if (proj && (d.run !== undefined || d.submit !== undefined)) runProject(d.submit !== undefined);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'answer' && quiz) { e.preventDefault(); check(); } });
 document.addEventListener('input', e => {
+  if (e.target.id === 'code' && proj) { state.code[`${proj.t.id}/${proj.i}`] = e.target.value; save(); }
   if (e.target.id !== 'search') return;
   const s = e.target.value.trim().toLowerCase();
   const hits = !s ? [] : TRACKS.flatMap(t => t.levels.map((l, i) => ({ t, l, i })))
     .filter(({ t, l }) => `${t.name} ${l.title} ${l.text.join(' ')}`.toLowerCase().includes(s)).slice(0, 6);
   $('#results').innerHTML = hits.map(({ t, l, i }) => `<a href="#/${unlocked(t, i) ? `level/${t.id}/${i}` : `track/${t.id}`}">${unlocked(t, i) ? '' : '🔒 '}${t.name}: ${l.title}</a>`).join('') || (s ? '<small>No lessons found</small>' : '');
+});
+// Tab inserts spaces in the editor; Escape leaves it.
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'code') return;
+  if (e.key === 'Escape') e.target.blur();
+  if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); }
 });
 window.addEventListener('hashchange', route);
 

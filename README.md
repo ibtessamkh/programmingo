@@ -1,6 +1,6 @@
-# 🍁 Programmingo
+# </> Programmingo
 
-Learn programming from zero: Python, JavaScript, HTML & CSS and Java. Short lessons, challenges, and levels that unlock only when you pass.
+Learn programming from zero: Python, JavaScript, HTML & CSS and Java. 32 levels with challenges and a mini project each. A level unlocks only when both are passed. Python and JavaScript projects run in the browser; HTML/CSS projects are checked on the page structure; Java projects are checked on code structure only (not executed).
 
 Created and owned by **Khobizi Ibtessam**.
 
@@ -30,4 +30,4 @@ Repository Settings → Pages → Deploy from a branch → `main` / root.
 ## Good to know
 - Progress (XP, streak, unlocked levels) is saved per account **in the browser**. It does not follow the learner to another device. Adding Firestore would fix that.
 - Level locks are checked in the browser, which is fine for learning but not for certificates.
-- Add lessons in `js/data.js`.
+- Add lessons in `js/data.js` and `js/more.js`, projects in `js/projects.js`.
